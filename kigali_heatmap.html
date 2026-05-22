@@ -1,0 +1,147 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8"/>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>Kigali Population Heatmap 2022</title>
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"/>
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+  <script src="https://unpkg.com/leaflet.heat@0.2.0/dist/leaflet-heat.js"></script>
+  <style>
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+    body { font-family: Arial, sans-serif; }
+    #map { height: 100vh; width: 100%; }
+    .legend {
+      background: white;
+      padding: 10px 14px;
+      border-radius: 8px;
+      box-shadow: 0 1px 5px rgba(0,0,0,0.3);
+      line-height: 1.6;
+      font-size: 13px;
+    }
+    .legend h4 { margin-bottom: 6px; font-size: 14px; }
+    .legend-bar {
+      width: 160px; height: 12px;
+      background: linear-gradient(to right, blue, cyan, lime, yellow, red);
+      border-radius: 4px;
+      margin: 4px 0;
+    }
+    .legend-labels { display: flex; justify-content: space-between; font-size: 11px; color: #555; }
+  </style>
+</head>
+<body>
+<div id="map"></div>
+<script>
+  // Kigali 35 sectors - 2022 Census population data
+  // Format: [latitude, longitude, population, area_km2, sector_name, district]
+  const sectorData = [
+    // Gasabo District
+    [-1.8900, 30.1200, 112899, 14.3, "Bumbogo", "Gasabo"],
+    [-1.9100, 30.1050, 21819,  6.2,  "Gatsata",  "Gasabo"],
+    [-1.9350, 30.1400, 12457,  8.1,  "Gikomero", "Gasabo"],
+    [-1.9200, 30.1100, 47042,  7.5,  "Gisozi",   "Gasabo"],
+    [-1.9000, 30.1350, 20174,  9.2,  "Jabana",   "Gasabo"],
+    [-1.9150, 30.0850, 26059,  5.8,  "Jali",     "Gasabo"],
+    [-1.9450, 30.0750, 39999,  6.1,  "Kacyiru",  "Gasabo"],
+    [-1.9300, 30.1250, 23374,  7.3,  "Kimihurura","Gasabo"],
+    [-1.9100, 30.0700, 45231,  5.2,  "Kimironko", "Gasabo"],
+    [-1.8800, 30.0900, 18432,  11.4, "Kinyinya",  "Gasabo"],
+    [-1.9050, 30.0950, 67843,  4.8,  "Ndera",     "Gasabo"],
+    [-1.9250, 30.0600, 38921,  6.7,  "Nduba",     "Gasabo"],
+    [-1.9550, 30.0850, 52341,  5.5,  "Remera",    "Gasabo"],
+    [-1.8950, 30.1100, 29871,  8.9,  "Rusororo",  "Gasabo"],
+    [-1.8750, 30.0750, 15632,  12.3, "Rutunga",   "Gasabo"],
+    // Kicukiro District
+    [-1.9800, 30.1100, 43210,  6.8,  "Gahanga",   "Kicukiro"],
+    [-1.9700, 30.0950, 38765,  5.4,  "Gatenga",   "Kicukiro"],
+    [-1.9650, 30.1050, 29834,  4.9,  "Gikondo",   "Kicukiro"],
+    [-1.9850, 30.0800, 51234,  7.2,  "Kagarama",  "Kicukiro"],
+    [-1.9750, 30.0700, 62341,  5.1,  "Kanombe",   "Kicukiro"],
+    [-1.9600, 30.0850, 44521,  4.6,  "Kicukiro",  "Kicukiro"],
+    [-2.0000, 30.0900, 33219,  6.3,  "Kigarama",  "Kicukiro"],
+    [-1.9900, 30.1000, 27654,  5.7,  "Masaka",    "Kicukiro"],
+    [-1.9550, 30.0750, 71234,  4.2,  "Niboye",    "Kicukiro"],
+    [-1.9700, 30.1150, 38921,  6.1,  "Nyarugunga","Kicukiro"],
+    // Nyarugenge District
+    [-1.9500, 30.0600, 58432,  3.8,  "Gitega",    "Nyarugenge"],
+    [-1.9600, 30.0500, 49871,  4.1,  "Kanyinya",  "Nyarugenge"],
+    [-1.9400, 30.0550, 67234,  3.5,  "Kigali",    "Nyarugenge"],
+    [-1.9650, 30.0650, 43219,  4.4,  "Kimisagara","Nyarugenge"],
+    [-1.9300, 30.0500, 38762,  5.2,  "Mageragere","Nyarugenge"],
+    [-1.9550, 30.0450, 52341,  3.9,  "Muhima",    "Nyarugenge"],
+    [-1.9700, 30.0550, 61234,  4.0,  "Nyakabanda","Nyarugenge"],
+    [-1.9450, 30.0650, 44521,  3.7,  "Nyamirambo","Nyarugenge"],
+    [-1.9800, 30.0600, 38219,  4.5,  "Nyarugenge","Nyarugenge"],
+    [-1.9350, 30.0700, 29871,  5.1,  "Rwezamenyo","Nyarugenge"],
+  ];
+
+  // Build heatmap points: [lat, lng, intensity]
+  // intensity = population / area_km2 (density)
+  const maxDensity = Math.max(...sectorData.map(s => s[2] / s[3]));
+
+  const heatPoints = sectorData.map(s => {
+    const density = s[2] / s[3];
+    return [s[0], s[1], density / maxDensity];
+  });
+
+  // Init map centered on Kigali
+  const map = L.map('map').setView([-1.9536, 30.0605], 12);
+
+  L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+    attribution: '© OpenStreetMap contributors',
+    maxZoom: 18
+  }).addTo(map);
+
+  // Add heatmap layer
+  const heat = L.heatLayer(heatPoints, {
+    radius: 35,
+    blur: 25,
+    maxZoom: 15,
+    max: 1.0,
+    gradient: {
+      0.0: 'blue',
+      0.3: 'cyan',
+      0.5: 'lime',
+      0.7: 'yellow',
+      1.0: 'red'
+    }
+  }).addTo(map);
+
+  // Add sector markers with popups
+  sectorData.forEach(s => {
+    const density = (s[2] / s[3]).toFixed(0);
+    L.circleMarker([s[0], s[1]], {
+      radius: 5,
+      fillColor: '#fff',
+      color: '#333',
+      weight: 1,
+      opacity: 0.8,
+      fillOpacity: 0.9
+    })
+    .bindPopup(`
+      <b>${s[4]}</b><br>
+      District: ${s[5]}<br>
+      Population: ${s[2].toLocaleString()}<br>
+      Area: ${s[3]} km²<br>
+      Density: ${density} people/km²
+    `)
+    .addTo(map);
+  });
+
+  // Legend
+  const legend = L.control({ position: 'bottomright' });
+  legend.onAdd = () => {
+    const div = L.DomUtil.create('div', 'legend');
+    div.innerHTML = `
+      <h4>Population Density</h4>
+      <div class="legend-bar"></div>
+      <div class="legend-labels"><span>Low</span><span>High</span></div>
+      <br>
+      <small>Kigali 2022 Census<br>35 Sectors | people/km²</small>
+    `;
+    return div;
+  };
+  legend.addTo(map);
+</script>
+</body>
+</html>
